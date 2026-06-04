@@ -1,0 +1,411 @@
+import tkinter as tk
+from tkinter import ttk, messagebox
+import math
+
+class RoundedCanvas:
+    @staticmethod
+    def create_rounded_rect(canvas, x1, y1, x2, y2, radius=20, **kwargs):
+        points = []
+        radius = min(radius, (x2 - x1) // 2, (y2 - y1) // 2)
+        
+        points.append((x1 + radius, y1))
+        points.append((x2 - radius, y1))
+        points.append((x2, y1))
+        points.append((x2, y1 + radius))
+        points.append((x2, y2 - radius))
+        points.append((x2, y2))
+        points.append((x2 - radius, y2))
+        points.append((x1 + radius, y2))
+        points.append((x1, y2))
+        points.append((x1, y2 - radius))
+        points.append((x1, y1 + radius))
+        points.append((x1, y1))
+        
+        coords = []
+        for point in points:
+            coords.extend(point)
+        
+        return canvas.create_polygon(coords, smooth=True, **kwargs)
+
+class ResistorColorCode:
+    DIGIT_COLORS = {
+        'black': 0, 'brown': 1, 'red': 2, 'orange': 3, 'yellow': 4,
+        'green': 5, 'blue': 6, 'violet': 7, 'grey': 8, 'white': 9
+    }
+    
+    MULTIPLIER_COLORS = {
+        'black': 1, 'brown': 10, 'red': 100, 'orange': 1000, 'yellow': 10000,
+        'green': 100000, 'blue': 1000000, 'violet': 10000000, 'grey': 100000000,
+        'white': 1000000000, 'gold': 0.1, 'silver': 0.01
+    }
+    
+    TOLERANCE_COLORS = {
+        'brown': 1, 'red': 2, 'green': 0.5, 'blue': 0.25, 'violet': 0.1,
+        'grey': 0.05, 'gold': 5, 'silver': 10
+    }
+    
+    COLOR_CODES = {
+        'black': '#2c3e50', 'brown': '#8B4513', 'red': '#e74c3c',
+        'orange': '#e67e22', 'yellow': '#f1c40f', 'green': '#27ae60',
+        'blue': '#3498db', 'violet': '#9b59b6', 'grey': '#95a5a6',
+        'white': '#ecf0f1', 'gold': '#f39c12', 'silver': '#bdc3c7'
+    }
+    
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Resistor Color Code Converter")
+        self.root.geometry("1000x700")
+        self.root.configure(bg='#1a1a2e')
+        
+        self.current_colors = []
+        self.value_entry = None
+        self.show_main()
+    
+    def create_rounded_button(self, parent, text, command, bg='#e94560', fg='white'):
+        btn = tk.Button(parent, text=text, command=command, font=('Helvetica', 11, 'bold'),
+                       bg=bg, fg=fg, bd=0, activebackground=bg, activeforeground=fg,
+                       cursor='hand2', relief=tk.FLAT, padx=20, pady=8)
+        return btn
+    
+    def draw_resistor(self, canvas, colors):
+        canvas.delete("resistor")
+        
+        width = 450
+        height = 90
+        x = 250
+        y = 100
+        
+        body_x = x - width // 2
+        body_y = y - height // 2
+        
+        RoundedCanvas.create_rounded_rect(canvas, body_x, body_y, body_x + width, body_y + height, 
+                                         25, fill='#d4a06a', outline='#8B6914', width=2, tags="resistor")
+        
+        wire_width = 35
+        wire_height = 10
+        
+        canvas.create_rectangle(body_x - wire_width, y - wire_height//2, body_x, y + wire_height//2,
+                               fill='#a0a0a0', outline='#888', width=1, tags="resistor")
+        canvas.create_rectangle(body_x + width, y - wire_height//2, body_x + width + wire_width, y + wire_height//2,
+                               fill='#a0a0a0', outline='#888', width=1, tags="resistor")
+        
+        band_width = width // (len(colors) + 1)
+        start_x = body_x + band_width
+        
+        for i, color in enumerate(colors):
+            band_x = start_x + i * band_width
+            color_hex = self.COLOR_CODES.get(color, '#ffffff')
+            
+            band_height = height - 20
+            band_y_offset = 10
+            
+            canvas.create_rectangle(band_x - 5, body_y + band_y_offset, band_x + 5, body_y + height - band_y_offset,
+                                   fill=color_hex, outline='#333', width=1, tags="resistor")
+            
+            canvas.create_text(band_x, body_y + height + 20, text=color.upper(),
+                             font=('Arial', 9, 'bold'), fill='white', tags="resistor")
+    
+    def create_value_to_color_tab(self, parent):
+        frame = tk.Frame(parent, bg='#1a1a2e')
+        
+        title = tk.Label(frame, text="Convert Resistance Value to Color Code", 
+                        font=('Helvetica', 18, 'bold'), bg='#1a1a2e', fg='#e94560')
+        title.pack(pady=20)
+        
+        main_frame = tk.Frame(frame, bg='#1a1a2e')
+        main_frame.pack(fill=tk.BOTH, expand=True, padx=40, pady=20)
+        
+        left_panel = tk.Frame(main_frame, bg='#16213e', relief=tk.RAISED, bd=2)
+        left_panel.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=10)
+        
+        tk.Label(left_panel, text="Resistance Value (Ohms)", font=('Helvetica', 12, 'bold'),
+                bg='#16213e', fg='#3498db').pack(pady=(30, 10))
+        
+        self.value_entry_var = tk.StringVar()
+        self.value_entry = tk.Entry(left_panel, textvariable=self.value_entry_var, font=('Helvetica', 14),
+                                   bg='#0f3460', fg='white', insertbackground='white',
+                                   width=20, justify='center')
+        self.value_entry.pack(pady=10)
+        self.value_entry.bind('<Return>', lambda e: self.convert_value_to_color())
+        
+        tk.Label(left_panel, text="Number of Bands", font=('Helvetica', 12, 'bold'),
+                bg='#16213e', fg='#e94560').pack(pady=(20, 10))
+        
+        self.band_var = tk.StringVar(value="4")
+        band_frame = tk.Frame(left_panel, bg='#16213e')
+        band_frame.pack(pady=5)
+        
+        for bands in ['4', '5', '6']:
+            rb = tk.Radiobutton(band_frame, text=f"{bands}-Band", variable=self.band_var,
+                               value=bands, bg='#16213e', fg='white', selectcolor='#16213e',
+                               font=('Helvetica', 11), activebackground='#16213e')
+            rb.pack(side=tk.LEFT, padx=10)
+        
+        convert_btn = self.create_rounded_button(left_panel, "Convert to Colors", 
+                                                 self.convert_value_to_color, '#e94560')
+        convert_btn.pack(pady=30)
+        
+        right_panel = tk.Frame(main_frame, bg='#16213e', relief=tk.RAISED, bd=2)
+        right_panel.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True, padx=10)
+        
+        tk.Label(right_panel, text="Resistor Visualization", font=('Helvetica', 12, 'bold'),
+                bg='#16213e', fg='#3498db').pack(pady=20)
+        
+        self.resistor_canvas = tk.Canvas(right_panel, bg='#16213e', width=500, height=250,
+                                        highlightthickness=0)
+        self.resistor_canvas.pack(pady=10, padx=10, fill=tk.BOTH, expand=True)
+        
+        self.result_label = tk.Label(right_panel, text="", font=('Courier', 11, 'bold'),
+                                    bg='#16213e', fg='#2ecc71')
+        self.result_label.pack(pady=10)
+        
+        return frame
+    
+    def create_color_to_value_tab(self, parent):
+        frame = tk.Frame(parent, bg='#1a1a2e')
+        
+        title = tk.Label(frame, text="Convert Color Code to Resistance Value", 
+                        font=('Helvetica', 18, 'bold'), bg='#1a1a2e', fg='#e94560')
+        title.pack(pady=20)
+        
+        main_frame = tk.Frame(frame, bg='#1a1a2e')
+        main_frame.pack(fill=tk.BOTH, expand=True, padx=40, pady=20)
+        
+        left_panel = tk.Frame(main_frame, bg='#16213e', relief=tk.RAISED, bd=2)
+        left_panel.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=10)
+        
+        tk.Label(left_panel, text="Select Color Bands", font=('Helvetica', 12, 'bold'),
+                bg='#16213e', fg='#3498db').pack(pady=20)
+        
+        self.band_vars = []
+        colors_list = list(self.DIGIT_COLORS.keys()) + ['gold', 'silver']
+        tol_colors = list(self.TOLERANCE_COLORS.keys()) + ['gold', 'silver']
+        
+        labels = ["Band 1 (First Digit)", "Band 2 (Second Digit)", "Multiplier", "Tolerance"]
+        
+        for i in range(4):
+            band_frame = tk.Frame(left_panel, bg='#16213e')
+            band_frame.pack(pady=15, padx=20, fill=tk.X)
+            
+            tk.Label(band_frame, text=labels[i], font=('Helvetica', 10, 'bold'),
+                    bg='#16213e', fg='#e94560').pack()
+            
+            var = tk.StringVar(value="black")
+            self.band_vars.append(var)
+            
+            color_list = tol_colors if i == 3 else colors_list
+            dropdown = ttk.Combobox(band_frame, textvariable=var, values=color_list,
+                                   state='readonly', width=15, font=('Helvetica', 10))
+            dropdown.pack(pady=5)
+            
+            preview_frame = tk.Frame(band_frame, bg='#16213e')
+            preview_frame.pack(pady=5)
+            
+            preview = tk.Label(preview_frame, text="  ", bg=self.COLOR_CODES.get(var.get(), '#ffffff'),
+                              relief=tk.RAISED, bd=2, width=10, height=1)
+            preview.pack()
+            
+            def make_updater(p, v):
+                def updater(*args):
+                    p.config(bg=self.COLOR_CODES.get(v.get(), '#ffffff'))
+                return updater
+            
+            var.trace('w', make_updater(preview, var))
+        
+        convert_btn = self.create_rounded_button(left_panel, "Convert to Value", 
+                                                 self.convert_color_to_value, '#27ae60')
+        convert_btn.pack(pady=20)
+        
+        right_panel = tk.Frame(main_frame, bg='#16213e', relief=tk.RAISED, bd=2)
+        right_panel.pack(side=tk.RIGHT, fill=tk.BOTH, expand=True, padx=10)
+        
+        tk.Label(right_panel, text="Resistor Visualization", font=('Helvetica', 12, 'bold'),
+                bg='#16213e', fg='#3498db').pack(pady=20)
+        
+        self.color_resistor_canvas = tk.Canvas(right_panel, bg='#16213e', width=500, height=250,
+                                              highlightthickness=0)
+        self.color_resistor_canvas.pack(pady=10, padx=10, fill=tk.BOTH, expand=True)
+        
+        self.color_result_label = tk.Label(right_panel, text="", font=('Courier', 12, 'bold'),
+                                          bg='#16213e', fg='#2ecc71')
+        self.color_result_label.pack(pady=10)
+        
+        return frame
+    
+    def convert_value_to_color(self):
+        try:
+            value = float(self.value_entry_var.get())
+            bands = int(self.band_var.get())
+            
+            if value == 0:
+                messagebox.showerror("Error", "Resistance cannot be zero")
+                return
+            
+            if bands == 4:
+                multiplier = 1
+                temp_value = value
+                while temp_value >= 100:
+                    temp_value /= 10
+                    multiplier *= 10
+                while temp_value < 10 and temp_value > 0:
+                    temp_value *= 10
+                    multiplier /= 10
+                
+                digits = f"{temp_value:.0f}"
+                if len(digits) < 2:
+                    digits = digits + "0"
+                
+                band1 = int(digits[0])
+                band2 = int(digits[1])
+                
+                multiplier_color = None
+                for color, mult in self.MULTIPLIER_COLORS.items():
+                    if mult == multiplier:
+                        multiplier_color = color
+                        break
+                
+                colors = [self.get_color_from_digit(band1), self.get_color_from_digit(band2), 
+                         multiplier_color, "gold"]
+                
+            elif bands == 5:
+                multiplier = 1
+                temp_value = value
+                while temp_value >= 1000:
+                    temp_value /= 10
+                    multiplier *= 10
+                while temp_value < 100 and temp_value > 0:
+                    temp_value *= 10
+                    multiplier /= 10
+                
+                digits = f"{temp_value:.0f}"
+                if len(digits) < 3:
+                    digits = digits.ljust(3, '0')
+                
+                band1 = int(digits[0])
+                band2 = int(digits[1])
+                band3 = int(digits[2])
+                
+                multiplier_color = None
+                for color, mult in self.MULTIPLIER_COLORS.items():
+                    if mult == multiplier:
+                        multiplier_color = color
+                        break
+                
+                colors = [self.get_color_from_digit(band1), self.get_color_from_digit(band2),
+                         self.get_color_from_digit(band3), multiplier_color, "brown"]
+                
+            else:
+                multiplier = 1
+                temp_value = value
+                while temp_value >= 1000:
+                    temp_value /= 10
+                    multiplier *= 10
+                while temp_value < 100 and temp_value > 0:
+                    temp_value *= 10
+                    multiplier /= 10
+                
+                digits = f"{temp_value:.0f}"
+                if len(digits) < 3:
+                    digits = digits.ljust(3, '0')
+                
+                band1 = int(digits[0])
+                band2 = int(digits[1])
+                band3 = int(digits[2])
+                
+                multiplier_color = None
+                for color, mult in self.MULTIPLIER_COLORS.items():
+                    if mult == multiplier:
+                        multiplier_color = color
+                        break
+                
+                colors = [self.get_color_from_digit(band1), self.get_color_from_digit(band2),
+                         self.get_color_from_digit(band3), multiplier_color, "brown", "blue"]
+            
+            self.draw_resistor(self.resistor_canvas, colors)
+            
+            result_text = " -> ".join([c.upper() for c in colors])
+            self.result_label.config(text=f"Color Sequence: {result_text}")
+            
+            actual_value = self.calculate_resistance_from_colors(colors[:bands])
+            if actual_value >= 1000000:
+                val_str = f"{actual_value/1000000:.2f} MΩ"
+            elif actual_value >= 1000:
+                val_str = f"{actual_value/1000:.2f} kΩ"
+            else:
+                val_str = f"{actual_value:.0f} Ω"
+            
+            self.result_label.config(text=f"{self.result_label.cget('text')}\nResistance: {val_str}")
+            
+        except ValueError:
+            messagebox.showerror("Error", "Please enter a valid resistance value")
+        except Exception as e:
+            messagebox.showerror("Error", f"Conversion error: {str(e)}")
+    
+    def get_color_from_digit(self, digit):
+        for color, value in self.DIGIT_COLORS.items():
+            if value == digit:
+                return color
+        return "black"
+    
+    def calculate_resistance_from_colors(self, colors):
+        if len(colors) >= 4:
+            digits = []
+            for color in colors[:-2]:
+                if color in self.DIGIT_COLORS:
+                    digits.append(str(self.DIGIT_COLORS[color]))
+            
+            multiplier_color = colors[-2]
+            multiplier = self.MULTIPLIER_COLORS.get(multiplier_color, 1)
+            
+            if digits:
+                value = int(''.join(digits)) * multiplier
+                return value
+        return 0
+    
+    def convert_color_to_value(self):
+        try:
+            colors = [var.get() for var in self.band_vars]
+            
+            band1 = self.DIGIT_COLORS.get(colors[0], 0)
+            band2 = self.DIGIT_COLORS.get(colors[1], 0)
+            multiplier = self.MULTIPLIER_COLORS.get(colors[2], 1)
+            tolerance = self.TOLERANCE_COLORS.get(colors[3], 0)
+            
+            value = int(f"{band1}{band2}") * multiplier
+            
+            if value >= 1000000:
+                result = f"{value/1000000:.2f} MΩ"
+            elif value >= 1000:
+                result = f"{value/1000:.2f} kΩ"
+            else:
+                result = f"{value:.0f} Ω"
+            
+            self.draw_resistor(self.color_resistor_canvas, colors)
+            self.color_result_label.config(text=f"Resistance: {result}  |  Tolerance: {tolerance}%")
+            
+        except KeyError as e:
+            messagebox.showerror("Error", f"Invalid color combination: {e}")
+    
+    def show_main(self):
+        for widget in self.root.winfo_children():
+            widget.destroy()
+        
+        notebook = ttk.Notebook(self.root)
+        notebook.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+        
+        style = ttk.Style()
+        style.configure('TNotebook', background='#1a1a2e', borderwidth=0)
+        style.configure('TNotebook.Tab', background='#16213e', foreground='white', 
+                       padding=[20, 10], font=('Helvetica', 11, 'bold'))
+        style.map('TNotebook.Tab', background=[('selected', '#e94560')])
+        
+        value_frame = self.create_value_to_color_tab(notebook)
+        notebook.add(value_frame, text="Value to Colors")
+        
+        color_frame = self.create_color_to_value_tab(notebook)
+        notebook.add(color_frame, text="Colors to Value")
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = ResistorColorCode(root)
+    root.mainloop()
